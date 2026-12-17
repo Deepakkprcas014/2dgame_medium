@@ -25,6 +25,15 @@ let timeLeft = 120;
 let noise = 0;
 let lastTime = 0;
 let animationId = null;
+let currentLevel = 1;
+let pendingNextLevel = false;
+
+const MAX_LEVEL = 3;
+const levelSettings = [
+    { time: 120, sensorScale: 1 },
+    { time: 105, sensorScale: 1.15 },
+    { time: 90, sensorScale: 1.3 }
+];
 
 const keys = {};
 
@@ -104,7 +113,12 @@ document.addEventListener("keyup", (event) => {
 
 // Start button
 startBtn.addEventListener("click", () => {
-    resetGame();
+    if (pendingNextLevel) {
+        currentLevel++;
+        setupLevel();
+    } else {
+        resetGame();
+    }
 });
 
 // Restart button
@@ -113,6 +127,12 @@ document.getElementById("restartBtn")
 
 // Start game
 function resetGame() {
+    currentLevel = 1;
+    score = 0;
+    setupLevel();
+}
+
+function setupLevel() {
     if (animationId !== null) {
         cancelAnimationFrame(animationId);
     }
@@ -125,9 +145,9 @@ function resetGame() {
     packageItem.y = 95;
     packageItem.delivered = false;
 
-    score = 0;
-    timeLeft = 120;
+    timeLeft = levelSettings[currentLevel - 1].time;
     noise = 0;
+    pendingNextLevel = false;
 
     gameRunning = true;
     gameOver = false;
@@ -174,10 +194,14 @@ function interact() {
     if (player.carrying && destinationDistance < 65) {
         player.carrying = false;
         packageItem.delivered = true;
-        score += 100;
+        score += 100 + Math.ceil(timeLeft) * 2;
 
         updateHUD();
-        endGame(true);
+        if (currentLevel < MAX_LEVEL) {
+            endLevel();
+        } else {
+            endGame(true);
+        }
     }
 }
 
@@ -265,12 +289,15 @@ function movePlayer(deltaTime) {
 // Sound sensor detection
 function checkSensors() {
     for (const sensor of sensors) {
+        const sensorScale =
+            levelSettings[currentLevel - 1].sensorScale;
+        const detectionRadius = sensor.radius * sensorScale;
         const distance = Math.hypot(
             player.x + player.width / 2 - sensor.x,
             player.y + player.height / 2 - sensor.y
         );
 
-        if (distance < sensor.radius && noise >= 45) {
+        if (distance < detectionRadius && noise >= 45) {
             endGame(false);
             return;
         }
@@ -363,12 +390,16 @@ function drawObstacles() {
 // Draw sound sensors
 function drawSensors() {
     for (const sensor of sensors) {
+        const sensorScale =
+            levelSettings[currentLevel - 1].sensorScale;
+        const detectionRadius = sensor.radius * sensorScale;
+
         // Detection zone
         ctx.beginPath();
         ctx.arc(
             sensor.x,
             sensor.y,
-            sensor.radius,
+            detectionRadius,
             0,
             Math.PI * 2
         );
@@ -512,7 +543,7 @@ function draw() {
 
 // Update HUD
 function updateHUD() {
-    levelText.textContent = "01";
+    levelText.textContent = String(currentLevel).padStart(2, "0");
     scoreText.textContent = score;
     timerText.textContent = Math.ceil(timeLeft);
     noiseText.textContent = Math.round(noise) + "%";
@@ -531,12 +562,30 @@ function updateHUD() {
         "NOT PICKED";
 }
 
+// Complete a level and prepare the next level
+function endLevel() {
+    if (gameOver) return;
+
+    gameOver = true;
+    gameRunning = false;
+    pendingNextLevel = true;
+    gameMessage.style.display = "flex";
+
+    messageTitle.textContent =
+        "LEVEL " + currentLevel + " COMPLETE!";
+    messageText.textContent =
+        "Score: " + score +
+        ". Sensors become stronger in the next level.";
+    startBtn.textContent = "NEXT LEVEL";
+}
+
 // End game
 function endGame(won) {
     if (gameOver) return;
 
     gameOver = true;
     gameRunning = false;
+    pendingNextLevel = false;
 
     gameMessage.style.display = "flex";
 
